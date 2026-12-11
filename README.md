@@ -14,10 +14,13 @@ A tool to analyze package dependencies and detect both used and unused overrides
 ## Usage
 
 ```bash
-$ npx github:mallowlabs/npm-ls-overrides [directory]
+$ npx --allow-git=root --allow-scripts=github:mallowlabs/npm-ls-overrides github:mallowlabs/npm-ls-overrides [directory]
 ```
 
 If no directory is specified, the current directory is used.
+
+Since npm 12, fetching packages from git and running their install scripts are disabled by default.
+`--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
 
 ### Package Manager Detection
 
