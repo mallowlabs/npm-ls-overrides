@@ -118,7 +118,7 @@ export function findUnusedOverrides(targetDir: string, usedOverrides: PackageOve
 /**
  * CLI entry point
  */
-function main(): void {
+export function main(): void {
   // Get target directory from command line arguments or use current directory
   const targetDir = process.argv[2] || process.cwd();
 
