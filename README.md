@@ -9,7 +9,7 @@ A tool to analyze package dependencies and detect both used and unused overrides
 - **Detect unused overrides**: Identifies overrides defined in `package.json` but not used in the dependency tree  
 - **Show original version specs**: Displays the original version specification (rawSpec) that was overridden, helping identify potential downgrades
 - **Tree-style output**: Displays dependency relationships in an easy-to-read tree format
-- **Exit code handling**: Returns exit code 1 when unused overrides are found
+- **Exit code handling**: Returns exit code 1 when unused overrides are found, and 2 when the analysis fails
 
 ## Usage
 
@@ -18,6 +18,16 @@ $ npx --allow-git=root --allow-scripts=github:mallowlabs/npm-ls-overrides github
 ```
 
 If no directory is specified, the current directory is used.
+
+For **npm** projects, install dependencies (e.g. `npm ci`) before running this tool.
+
+### Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | No unused overrides |
+| 1 | Unused overrides found |
+| 2 | Analysis failed (e.g. `package.json` not found, dependencies not installed, `npm` / `pnpm` command failed) |
 
 Since npm 12, fetching packages from git and running their install scripts are disabled by default.
 `--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
@@ -32,7 +42,7 @@ The tool automatically detects the package manager by looking for lock files in 
 
 For **pnpm** projects, this tool requires `pnpm` version `10.30.0` or later.
 This is due to significant changes in the output format of the `pnpm why` command in older versions.
-If an older version of `pnpm` is detected, a warning will be displayed, and the analysis for `pnpm` overrides may not function correctly.
+If an older version of `pnpm` is detected, the tool exits with an error (exit code 2).
 
 ## Example
 
@@ -118,4 +128,4 @@ $ echo $?
 4. It parses the output to build dependency paths and identify overridden packages.
 5. It builds a unified tree structure from all dependency paths to avoid duplicate nodes.
 6. It compares used overrides with defined overrides in `package.json` to identify unused ones.
-7. Returns exit code 1 if any unused overrides are found.
+7. Returns exit code 1 if any unused overrides are found, or 2 if the analysis fails.
