@@ -32,6 +32,21 @@ For **npm** projects, install dependencies (e.g. `npm ci`) before running this t
 Since npm 12, fetching packages from git and running their install scripts are disabled by default.
 `--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
 
+### Where pnpm Overrides Are Read From
+
+| Location | pnpm 10 | pnpm 11 or later |
+| --- | --- | --- |
+| `overrides` in `pnpm-workspace.yaml` | Read | Read |
+| `pnpm.overrides` in `package.json` | Read | Ignored |
+| `overrides` in `package.json` | Ignored | Ignored |
+
+Overrides in places that pnpm ignores have no effect, so this tool reports them as unused.
+
+Selectors such as `foo@<1.2.3` and `parent@^1>foo` are supported, with the following limitations:
+
+- The version range of `foo@<1.2.3` is checked against the original version specs, which are only available with pnpm 12 or later and installed dependencies. Otherwise, the range is assumed to match.
+- Rules that remove dependencies (`"foo": "-"`) are not checked.
+
 ### Package Manager Detection
 
 The tool automatically detects the package manager by looking for lock files in the target directory:
@@ -152,12 +167,12 @@ $ echo $?
 
 ## How it works
 
-1. `npm-ls-overrides` reads `package.json` to identify defined overrides.
-2. It detects the package manager by checking for `pnpm-lock.yaml`.
+1. `npm-ls-overrides` detects the package manager by checking for `pnpm-lock.yaml`.
+2. It reads `package.json` (and `pnpm-workspace.yaml` for **pnpm**) to identify defined overrides.
 3. It executes the appropriate command to get detailed dependency information:
    - For **npm**: `npm explain <package> --json`
-   - For **pnpm**: `pnpm why <package> --json`
+   - For **pnpm**: `pnpm why -r <package> --json`
 4. It parses the output to build dependency paths and identify overridden packages.
 5. It builds a unified tree structure from all dependency paths to avoid duplicate nodes.
-6. It compares used overrides with defined overrides in `package.json` to identify unused ones.
+6. It compares used overrides with defined overrides to identify unused ones.
 7. Returns exit code 1 if any unused overrides are found, or 2 if the analysis fails.

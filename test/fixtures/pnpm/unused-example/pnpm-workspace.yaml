@@ -1,0 +1,3 @@
+overrides:
+  send: 0.19.1
+  trim: 0.0.3
