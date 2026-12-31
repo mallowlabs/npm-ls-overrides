@@ -19,6 +19,9 @@ $ npx --allow-git=root --allow-scripts=github:mallowlabs/npm-ls-overrides github
 
 If no directory is specified, the current directory is used.
 
+Since npm 12, fetching packages from git and running their install scripts are disabled by default.
+`--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
+
 For **npm** projects, install dependencies (e.g. `npm ci`) before running this tool.
 
 ### Exit Codes
@@ -28,9 +31,6 @@ For **npm** projects, install dependencies (e.g. `npm ci`) before running this t
 | 0 | No unused overrides |
 | 1 | Unused overrides found |
 | 2 | Analysis failed (e.g. `package.json` not found, dependencies not installed, `npm` / `pnpm` command failed) |
-
-Since npm 12, fetching packages from git and running their install scripts are disabled by default.
-`--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
 
 ### GitHub Actions
 
