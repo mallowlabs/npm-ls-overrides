@@ -80,7 +80,7 @@ export function analyzePnpmOverrides(targetDir: string, packageJson: PackageJson
       // In pnpm, we'll assume it's overridden if it appears in the tree
       // and is listed in the overrides field of package.json.
       // We take the version of the first occurrence found.
-      const actualVersion = pnpmWhyOutputs.find(pkg => pkg.name === packageName)?.version || targetVersion;
+      const actualVersion = pnpmWhyOutputs.find(pkg => pkg.name === packageName)?.version || String(targetVersion);
 
       overrides.push({
         name: packageName,

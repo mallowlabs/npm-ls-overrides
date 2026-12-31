@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { analyzeNpmOverrides } from './npm';
 import { analyzePnpmOverrides } from './pnpm';
+import { flattenOverrides, OverrideValue } from './overrides';
 import { formatAsUnifiedTreeFromPathsWithRawSpecs } from './tree';
 
 /**
@@ -17,6 +18,7 @@ export interface PackageOverride {
   dependencyPaths: string[];
   pathsWithRawSpecs: Array<Array<{ name: string; rawSpec?: string }>>; // Each path as array of segments with rawSpec
   aliasedFrom?: string; // Original package name if this is an alias (e.g., "rollup" for "@rollup/wasm-node")
+  ruleKeys?: string[]; // Keys of the override rules applied to this package. Defaults to its name
 }
 
 export interface UnusedOverride {
@@ -29,8 +31,10 @@ export interface PackageJson {
   version?: string;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
   workspaces?: string[] | { packages?: string[] };
-  overrides?: Record<string, string>;
+  overrides?: Record<string, OverrideValue>;
   pnpm?: {
     overrides?: Record<string, string>;
   };
@@ -90,14 +94,14 @@ export function findUnusedOverrides(targetDir: string, usedOverrides: PackageOve
     ...pkgJson.pnpm?.overrides,
   };
 
-  const usedOverrideNames = new Set(usedOverrides.map(override => override.name));
+  const usedRuleKeys = new Set(usedOverrides.flatMap(override => override.ruleKeys ?? [override.name]));
   const unusedOverrides: UnusedOverride[] = [];
 
-  for (const [packageName, version] of Object.entries(combinedOverrides)) {
-    if (!usedOverrideNames.has(packageName)) {
+  for (const rule of flattenOverrides(combinedOverrides)) {
+    if (!usedRuleKeys.has(rule.key)) {
       unusedOverrides.push({
-        name: packageName,
-        version: version
+        name: rule.key,
+        version: rule.value
       });
     }
   }

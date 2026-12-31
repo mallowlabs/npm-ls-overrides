@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PackageOverride, PackageJson } from './index';
+import { flattenOverrides, OverrideRule } from './overrides';
 
 /**
  * Analyze npm package overrides
@@ -14,37 +15,99 @@ export function analyzeNpmOverrides(targetDir: string, packageJson: PackageJson)
     return [];
   }
 
-  // Get package names from overrides, handling npm: alias syntax
-  const packageNames = Object.keys(packageJson.overrides);
-  const explainPackageNames: string[] = [];
+  const rules = flattenOverrides(packageJson.overrides);
+  const explainPackageNames = new Set<string>();
   const aliasMap = new Map<string, string>(); // Map alias name to actual package name
 
-  for (const packageName of packageNames) {
-    const overrideValue = packageJson.overrides[packageName];
-    if (overrideValue.startsWith('npm:')) {
+  for (const rule of rules) {
+    if (rule.value.startsWith('npm:')) {
       // Extract actual package name from npm:@scope/package@version syntax
       // Example: "npm:@rollup/wasm-node@^4.22.5" -> "@rollup/wasm-node"
-      const npmPart = overrideValue.substring(4); // Remove "npm:"
+      const npmPart = rule.value.substring(4); // Remove "npm:"
       const atIndex = npmPart.lastIndexOf('@');
       const actualPackageName = atIndex > 0 ? npmPart.substring(0, atIndex) : npmPart;
-      explainPackageNames.push(actualPackageName);
+      explainPackageNames.add(actualPackageName);
       // For npm aliases, map alias name to actual package name
-      aliasMap.set(packageName, actualPackageName); // rollup -> @rollup/wasm-node
+      aliasMap.set(rule.name, actualPackageName); // rollup -> @rollup/wasm-node
     } else {
-      explainPackageNames.push(packageName);
+      explainPackageNames.add(rule.name);
     }
   }
 
   // Use npm explain to get detailed information about these packages
-  const explainOutput = getNpmExplainOutput(targetDir, explainPackageNames);
+  const explainOutput = getNpmExplainOutput(targetDir, [...explainPackageNames]);
 
   // npm explain reports "not found" both for unused packages and when nothing is installed
-  if (explainOutput.length === 0 && explainPackageNames.length > 0) {
+  if (explainOutput.length === 0 && explainPackageNames.size > 0) {
     assertDependenciesInstalled(targetDir, packageJson);
   }
 
   // Parse the output to find actually overridden packages
-  return parseExplainOutput(explainOutput, aliasMap);
+  const appliedRules = rules.filter(rule =>
+    explainOutput.some(packageInfo => isRuleApplied(rule, packageInfo, packageJson))
+  );
+  return parseExplainOutput(explainOutput, aliasMap).map(override => ({
+    ...override,
+    ruleKeys: appliedRules.filter(rule => rule.name === override.name).map(rule => rule.key)
+  }));
+}
+
+/**
+ * Check if an override rule is applied to the package
+ */
+export function isRuleApplied(rule: OverrideRule, packageInfo: NpmExplainPackage, packageJson: PackageJson): boolean {
+  if (packageInfo.name !== rule.name) {
+    return false;
+  }
+
+  const specs = resolveSpecs(rule.value, packageJson);
+  return (packageInfo.dependents ?? []).some(dependent =>
+    // npm explain sets the value of the applied rule to spec
+    (dependent.overridden || packageInfo.overridden) &&
+    specs.includes(dependent.spec) &&
+    hasParents(dependent, rule.parents)
+  );
+}
+
+/**
+ * Get the possible specs of an override value, resolving "$name" references to direct dependencies
+ */
+function resolveSpecs(value: string, packageJson: PackageJson): string[] {
+  if (!value.startsWith('$')) {
+    return [value];
+  }
+  const name = value.substring(1);
+  return [
+    packageJson.devDependencies,
+    packageJson.optionalDependencies,
+    packageJson.dependencies,
+    packageJson.peerDependencies
+  ].flatMap(dependencies => dependencies?.[name] ?? []);
+}
+
+/**
+ * Check if the dependent is under all the parents, which don't have to be direct dependents
+ * @param parents - Package names from outermost to innermost
+ */
+function hasParents(dependent: NpmExplainDependent, parents: string[]): boolean {
+  if (parents.length === 0) {
+    return true;
+  }
+  const from = dependent.from;
+  if (!from) {
+    return false;
+  }
+
+  const rest = from.name === parents[parents.length - 1] ? parents.slice(0, -1) : parents;
+  if (rest.length === 0) {
+    return true;
+  }
+  // npm explain omits the details of circular dependencies.
+  // Assume that the parents exist to avoid reporting a used override as unused.
+  if (from.name && !from.dependents) {
+    return true;
+  }
+  return (from.dependents ?? []).some(next => hasParents(next, rest));
 }
 
 /**
