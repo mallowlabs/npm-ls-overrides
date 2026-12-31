@@ -32,6 +32,25 @@ For **npm** projects, install dependencies (e.g. `npm ci`) before running this t
 Since npm 12, fetching packages from git and running their install scripts are disabled by default.
 `--allow-git=root` allows fetching this tool from GitHub, and `--allow-scripts` allows its `postinstall` script to build it.
 
+### GitHub Actions
+
+```yaml
+- uses: actions/checkout@v7
+- uses: actions/setup-node@v7
+  with:
+    node-version: 24
+- run: npm ci
+- uses: mallowlabs/npm-ls-overrides@<full-length commit SHA> # v1.0.0
+  with:
+    directory: . # Optional. Defaults to the current directory
+```
+
+The step fails if unused overrides are found or the analysis fails.
+
+- The action uses `node`, `npm` and `pnpm` of the job, so set them up and install dependencies before this step. For **pnpm** projects, use the same version of `pnpm` as your project.
+- The action installs its own dependencies from the npm registry based on its `package-lock.json`, and builds itself on each run.
+- The action doesn't use other actions internally, so it works with the policy that requires actions to be pinned to a full-length commit SHA.
+
 ### Where pnpm Overrides Are Read From
 
 | Location | pnpm 10 | pnpm 11 or later |
