@@ -40,12 +40,14 @@ For **npm** projects, install dependencies (e.g. `npm ci`) before running this t
   with:
     node-version: 24
 - run: npm ci
-- uses: mallowlabs/npm-ls-overrides@<full-length commit SHA> # v0.1.0
+- uses: mallowlabs/npm-ls-overrides@v0.1.0
   with:
     directory: . # Optional. Defaults to the current directory
 ```
 
 The step fails if unused overrides are found or the analysis fails.
+
+For better security, pin the action to the full-length commit SHA of the [release](https://github.com/mallowlabs/npm-ls-overrides/releases).
 
 - The action uses `node`, `npm` and `pnpm` of the job, so set them up and install dependencies before this step. For **pnpm** projects, use the same version of `pnpm` as your project.
 - The action installs its own dependencies from the npm registry based on its `package-lock.json`, and builds itself on each run.
