@@ -27,6 +27,9 @@ export interface UnusedOverride {
 export interface PackageJson {
   name?: string;
   version?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  workspaces?: string[] | { packages?: string[] };
   overrides?: Record<string, string>;
   pnpm?: {
     overrides?: Record<string, string>;
@@ -50,30 +53,26 @@ export function getPackageJson(targetDir: string): PackageJson {
     const content = fs.readFileSync(packageJsonPath, 'utf8');
     return JSON.parse(content);
   } catch (error) {
-    throw new Error(`Failed to read package.json from ${targetDir}: ${error}`);
+    throw new Error(`Failed to read package.json from ${targetDir}: ${error instanceof Error ? error.message : error}`);
   }
 }
 
 /**
  * Main function to analyze package overrides
+ * @throws If the dependency tree could not be analyzed
  */
 export function analyzeOverrides(targetDir: string = process.cwd()): PackageOverride[] {
-  try {
-    // Get package.json to find defined overrides
-    const packageJson = getPackageJson(targetDir);
+  // Get package.json to find defined overrides
+  const packageJson = getPackageJson(targetDir);
 
-    // Detect package manager
-    const absolutePath = path.resolve(targetDir);
-    if (fs.existsSync(path.join(absolutePath, 'pnpm-lock.yaml'))) {
-      return analyzePnpmOverrides(targetDir, packageJson);
-    }
-
-    // Default to npm
-    return analyzeNpmOverrides(targetDir, packageJson);
-  } catch (error) {
-    console.error('Error analyzing overrides:', error);
-    return [];
+  // Detect package manager
+  const absolutePath = path.resolve(targetDir);
+  if (fs.existsSync(path.join(absolutePath, 'pnpm-lock.yaml'))) {
+    return analyzePnpmOverrides(targetDir, packageJson);
   }
+
+  // Default to npm
+  return analyzeNpmOverrides(targetDir, packageJson);
 }
 
 /**
@@ -84,35 +83,26 @@ export function analyzeOverrides(targetDir: string = process.cwd()): PackageOver
  * @returns Array of unused overrides
  */
 export function findUnusedOverrides(targetDir: string, usedOverrides: PackageOverride[], packageJson?: PackageJson): UnusedOverride[] {
-  try {
-    const pkgJson = packageJson || getPackageJson(targetDir);
+  const pkgJson = packageJson || getPackageJson(targetDir);
 
-    const combinedOverrides = {
-      ...pkgJson.overrides,
-      ...pkgJson.pnpm?.overrides,
-    };
+  const combinedOverrides = {
+    ...pkgJson.overrides,
+    ...pkgJson.pnpm?.overrides,
+  };
 
-    if (Object.keys(combinedOverrides).length === 0) {
-      return [];
+  const usedOverrideNames = new Set(usedOverrides.map(override => override.name));
+  const unusedOverrides: UnusedOverride[] = [];
+
+  for (const [packageName, version] of Object.entries(combinedOverrides)) {
+    if (!usedOverrideNames.has(packageName)) {
+      unusedOverrides.push({
+        name: packageName,
+        version: version
+      });
     }
-
-    const usedOverrideNames = new Set(usedOverrides.map(override => override.name));
-    const unusedOverrides: UnusedOverride[] = [];
-
-    for (const [packageName, version] of Object.entries(combinedOverrides)) {
-      if (!usedOverrideNames.has(packageName)) {
-        unusedOverrides.push({
-          name: packageName,
-          version: version
-        });
-      }
-    }
-
-    return unusedOverrides;
-  } catch (error) {
-    console.error('Error finding unused overrides:', error);
-    return [];
   }
+
+  return unusedOverrides;
 }
 
 /**
@@ -122,7 +112,16 @@ export function main(): void {
   // Get target directory from command line arguments or use current directory
   const targetDir = process.argv[2] || process.cwd();
 
-  const overrides = analyzeOverrides(targetDir);
+  let overrides: PackageOverride[];
+  let unusedOverrides: UnusedOverride[];
+  try {
+    overrides = analyzeOverrides(targetDir);
+    unusedOverrides = findUnusedOverrides(targetDir, overrides);
+  } catch (error) {
+    console.error(`Error: ${error instanceof Error ? error.message : error}`);
+    process.exit(2);
+  }
+
   if (overrides.length === 0) {
     console.log('No overridden packages found.');
   } else {
@@ -133,7 +132,6 @@ export function main(): void {
   }
 
   let hasIssues = false;
-  const unusedOverrides = findUnusedOverrides(targetDir, overrides);
   if (unusedOverrides.length > 0) {
     console.log(`\n⚠️  Found ${unusedOverrides.length} unused override(s):`);
     unusedOverrides.forEach((override) => {

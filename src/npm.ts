@@ -1,4 +1,5 @@
 import { execSync } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { PackageOverride, PackageJson } from './index';
 
@@ -37,8 +38,35 @@ export function analyzeNpmOverrides(targetDir: string, packageJson: PackageJson)
   // Use npm explain to get detailed information about these packages
   const explainOutput = getNpmExplainOutput(targetDir, explainPackageNames);
 
+  // npm explain reports "not found" both for unused packages and when nothing is installed
+  if (explainOutput.length === 0 && explainPackageNames.length > 0) {
+    assertDependenciesInstalled(targetDir, packageJson);
+  }
+
   // Parse the output to find actually overridden packages
   return parseExplainOutput(explainOutput, aliasMap);
+}
+
+/**
+ * Throw if the project has dependencies but they are not installed
+ */
+function assertDependenciesInstalled(targetDir: string, packageJson: PackageJson): void {
+  const hasDependencies =
+    Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies }).length > 0 ||
+    packageJson.workspaces !== undefined;
+  if (!hasDependencies) {
+    return;
+  }
+
+  // Ask npm for the location because workspace members share the root node_modules
+  const nodeModules = execSync('npm root', {
+    cwd: path.resolve(targetDir),
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe']
+  }).trim();
+  if (!fs.existsSync(nodeModules)) {
+    throw new Error(`Dependencies are not installed (${nodeModules} not found). Run 'npm ci' or 'npm install' first.`);
+  }
 }
 
 export interface NpmExplainDependent {
@@ -76,48 +104,41 @@ export interface NpmExplainOutput extends Array<NpmExplainPackage> {}
  * Execute npm explain for specified packages and return the output
  * @param targetDir - The directory to execute npm explain in
  * @param packageNames - Array of package names to explain
- * @returns The JSON output from npm explain command
+ * @returns The JSON output from npm explain command, or an empty array if no package is found
+ * @throws If npm explain fails for any other reason
  */
 export function getNpmExplainOutput(targetDir: string, packageNames: string[]): NpmExplainOutput {
   if (packageNames.length === 0) {
     return [];
   }
 
-  try {
-    const absolutePath = path.resolve(targetDir);
-    const command = `npm explain ${packageNames.join(' ')} --json`;
+  const command = `npm explain ${packageNames.join(' ')} --json`;
 
+  try {
     const output = execSync(command, {
-      cwd: absolutePath,
+      cwd: path.resolve(targetDir),
       encoding: 'utf8',
-      // Suppress stderr to avoid warnings being mixed with JSON output
-      stdio: ['pipe', 'pipe', 'ignore']
+      maxBuffer: Infinity,
+      // Capture stderr separately to avoid warnings being mixed with JSON output
+      stdio: ['pipe', 'pipe', 'pipe']
     });
 
     return JSON.parse(output);
   } catch (error) {
-    if (error instanceof Error && 'stdout' in error) {
-      // npm explain might exit with non-zero status for non-existent packages
-      // but still provide valid JSON output for existing ones
-      try {
-        const stdout = (error as any).stdout;
-        if (stdout && stdout.trim()) {
-          const parsed = JSON.parse(stdout);
-          // Check if it's an error response
-          if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-            return [];
-          }
-          // Return parsed result if it's a valid array
-          if (Array.isArray(parsed)) {
-            return parsed;
-          }
-        }
-      } catch (parseError) {
-        // If parsing fails, return empty array
-      }
+    // npm explain exits with non-zero status when none of the packages are in the tree
+    if (isNoDependenciesFound((error as { stdout?: string }).stdout)) {
+      return [];
     }
-    // Return empty array instead of throwing error for non-existent packages
-    return [];
+    throw new Error(`Failed to run '${command}': ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+function isNoDependenciesFound(stdout?: string): boolean {
+  try {
+    const summary = JSON.parse(stdout ?? '')?.error?.summary;
+    return typeof summary === 'string' && summary.startsWith('No dependencies found matching');
+  } catch {
+    return false;
   }
 }
 
