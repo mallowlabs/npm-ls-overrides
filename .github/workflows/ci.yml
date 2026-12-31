@@ -29,6 +29,9 @@ jobs:
     - name: Install dependencies for test fixtures (npm/alias-example)
       run: npm ci
       working-directory: test/fixtures/npm/alias-example
+    - name: Install dependencies for test fixtures (npm/nested-example)
+      run: npm ci
+      working-directory: test/fixtures/npm/nested-example
     - name: Install dependencies for test fixtures (pnpm/honkit-example)
       run: pnpm install
       working-directory: test/fixtures/pnpm/honkit-example

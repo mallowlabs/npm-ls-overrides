@@ -92,6 +92,38 @@ rollup>@rollup/wasm-node@4.42.0
 
 The `rollup>@rollup/wasm-node@4.42.0` format clearly shows that `rollup` is aliased to `@rollup/wasm-node` package.
 
+### Nested Override (npm only)
+
+Overrides nested under a parent package, version-qualified keys (`foo@^1.0.0`), `"."` keys and `$name` references are supported. Each rule is checked separately, and unused ones are displayed with their parents:
+
+```json:package.json
+{
+  "dependencies": {
+    "express": "4.18.2"
+  },
+  "overrides": {
+    "express": {
+      "send": "0.19.1"
+    },
+    "cookie": {
+      "send": "0.19.1"
+    }
+  }
+}
+```
+
+```bash
+$ npx npm-ls-overrides
+Found 1 overridden package(s):
+send@0.19.1
+ - express@4.18.2 (0.18.0)
+ - serve-static@1.15.0 (0.18.0)
+    - express@4.18.2 (1.15.0)
+
+⚠️  Found 1 unused override(s):
+cookie > send@0.19.1 (not used in dependency tree)
+```
+
 ### Unused Override
 
 ```json:package.json
