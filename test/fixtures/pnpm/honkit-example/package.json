@@ -10,8 +10,5 @@
   "description": "",
   "dependencies": {
     "honkit": "^6.0.3"
-  },
-  "overrides": {
-    "send": "0.19.1"
   }
 }

@@ -3,7 +3,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { analyzeNpmOverrides } from './npm';
-import { analyzePnpmOverrides } from './pnpm';
+import { analyzePnpmOverrides, getPnpmOverrideRules } from './pnpm';
 import { flattenOverrides, OverrideValue } from './overrides';
 import { formatAsUnifiedTreeFromPathsWithRawSpecs } from './tree';
 
@@ -61,6 +61,10 @@ export function getPackageJson(targetDir: string): PackageJson {
   }
 }
 
+function isPnpmProject(targetDir: string): boolean {
+  return fs.existsSync(path.join(path.resolve(targetDir), 'pnpm-lock.yaml'));
+}
+
 /**
  * Main function to analyze package overrides
  * @throws If the dependency tree could not be analyzed
@@ -70,8 +74,7 @@ export function analyzeOverrides(targetDir: string = process.cwd()): PackageOver
   const packageJson = getPackageJson(targetDir);
 
   // Detect package manager
-  const absolutePath = path.resolve(targetDir);
-  if (fs.existsSync(path.join(absolutePath, 'pnpm-lock.yaml'))) {
+  if (isPnpmProject(targetDir)) {
     return analyzePnpmOverrides(targetDir, packageJson);
   }
 
@@ -80,7 +83,7 @@ export function analyzeOverrides(targetDir: string = process.cwd()): PackageOver
 }
 
 /**
- * Find unused overrides by comparing package.json overrides with actual overridden packages
+ * Find unused overrides by comparing defined overrides with actual overridden packages
  * @param targetDir - The directory to analyze
  * @param usedOverrides - Array of packages that are actually overridden
  * @param packageJson - Optional pre-read package.json content
@@ -89,15 +92,14 @@ export function analyzeOverrides(targetDir: string = process.cwd()): PackageOver
 export function findUnusedOverrides(targetDir: string, usedOverrides: PackageOverride[], packageJson?: PackageJson): UnusedOverride[] {
   const pkgJson = packageJson || getPackageJson(targetDir);
 
-  const combinedOverrides = {
-    ...pkgJson.overrides,
-    ...pkgJson.pnpm?.overrides,
-  };
+  const rules = isPnpmProject(targetDir)
+    ? getPnpmOverrideRules(targetDir, pkgJson)
+    : flattenOverrides({ ...pkgJson.overrides, ...pkgJson.pnpm?.overrides });
 
   const usedRuleKeys = new Set(usedOverrides.flatMap(override => override.ruleKeys ?? [override.name]));
   const unusedOverrides: UnusedOverride[] = [];
 
-  for (const rule of flattenOverrides(combinedOverrides)) {
+  for (const rule of rules) {
     if (!usedRuleKeys.has(rule.key)) {
       unusedOverrides.push({
         name: rule.key,

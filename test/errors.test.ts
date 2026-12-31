@@ -77,14 +77,14 @@ describe('analysis failures', () => {
 
   it('should exit with 2 when pnpm output format is not supported', () => {
     writePackageJson({ overrides: { send: '0.19.1' } })
-    stubPnpm(`echo '[{"name":"example","dependencies":{}}]'`)
+    stubPnpm(`case "$1" in config) echo '{"send":"0.19.1"}';; *) echo '[{"name":"example","dependencies":{}}]';; esac`)
     expect(() => analyzeOverrides(dir)).toThrow('upgrade pnpm')
     expect(runMain()).toBe(2)
   })
 
   it('should exit with 1 when all pnpm overrides are unused', () => {
     writePackageJson({ overrides: { send: '0.19.1' } })
-    stubPnpm("echo '[]'")
+    stubPnpm(`case "$1" in config) echo '{"send":"0.19.1"}';; *) echo '[]';; esac`)
     expect(analyzeOverrides(dir)).toEqual([])
     expect(runMain()).toBe(1)
   })
