@@ -40,7 +40,7 @@ For **npm** projects, install dependencies (e.g. `npm ci`) before running this t
   with:
     node-version: 24
 - run: npm ci
-- uses: mallowlabs/npm-ls-overrides@<full-length commit SHA> # v1.0.0
+- uses: mallowlabs/npm-ls-overrides@<full-length commit SHA> # v0.1.0
   with:
     directory: . # Optional. Defaults to the current directory
 ```
