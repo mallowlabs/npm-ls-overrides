@@ -1,0 +1,25 @@
+name: npm-ls-overrides
+description: Detect unused overrides for npm and pnpm
+author: mallowlabs
+
+inputs:
+  directory:
+    description: Directory containing package.json
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  # Don't add `uses` steps here. They can be blocked by policies that require SHA pinning.
+  steps:
+    - name: Build npm-ls-overrides
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Run npm-ls-overrides
+      shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+      run: node "$GITHUB_ACTION_PATH/bin/npm-ls-overrides.js" "$DIRECTORY"

@@ -43,3 +43,42 @@ jobs:
       run: npm run build
     - name: Run tests
       run: npm test
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Use Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: '.node-version'
+    - uses: pnpm/action-setup@v6
+      with:
+        version: 11
+    - name: Install dependencies for test fixtures (npm/honkit-example)
+      run: npm ci
+      working-directory: test/fixtures/npm/honkit-example
+    - name: Install dependencies for test fixtures (npm/unused-example)
+      run: npm ci
+      working-directory: test/fixtures/npm/unused-example
+    - name: Install dependencies for test fixtures (pnpm/honkit-example)
+      run: pnpm install
+      working-directory: test/fixtures/pnpm/honkit-example
+
+    - name: Run action (npm, no unused overrides)
+      uses: ./
+      with:
+        directory: test/fixtures/npm/honkit-example
+    - name: Run action (pnpm, no unused overrides)
+      uses: ./
+      with:
+        directory: test/fixtures/pnpm/honkit-example
+    - name: Run action (npm, unused overrides)
+      id: unused
+      uses: ./
+      with:
+        directory: test/fixtures/npm/unused-example
+      continue-on-error: true
+    - name: Check that unused overrides fail the action
+      if: steps.unused.outcome != 'failure'
+      run: exit 1
